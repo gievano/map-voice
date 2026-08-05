@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "roblox-mcp-pro": {
+      "command": "npx",
+      "args": ["-y", "roblox-mcp-pro@latest"]
+    }
+  }
+}

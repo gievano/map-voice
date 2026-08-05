@@ -1,5 +1,6 @@
 local Lighting = game:GetService("Lighting")
 local Workspace = game:GetService("Workspace")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 -- The server owns the shared clock; clients render it smoothly every frame.
 local CYCLE_DURATION = 300
@@ -16,8 +17,20 @@ local startServerTime = Workspace:GetServerTimeNow()
 Lighting.ClockTime = START_CLOCK_TIME
 Lighting:SetAttribute("DayNightCycleDuration", CYCLE_DURATION)
 Lighting:SetAttribute("DayNightStartClockTime", START_CLOCK_TIME)
--- Set this last so clients know all synchronization data is ready.
 Lighting:SetAttribute("DayNightStartServerTime", startServerTime)
+
+-- TimeController integration
+local TimeController = require(ReplicatedStorage:WaitForChild("TimeController"))
+local timeControlEvent = ReplicatedStorage:WaitForChild("TimeControlEvent")
+
+-- Handle client requests
+timeControlEvent.OnServerEvent:Connect(function(player, action, value)
+	if action == "setMode" then
+		TimeController:setMode(value)
+	elseif action == "setHour" then
+		TimeController:setLockedHour(value)
+	end
+end)
 
 local function getClockTime()
     local elapsed = Workspace:GetServerTimeNow() - startServerTime
@@ -27,6 +40,11 @@ end
 -- Keep an authoritative server value available to gameplay scripts.
 -- Visual smoothness is handled locally by DayNightClient.
 while true do
-    Lighting.ClockTime = getClockTime()
-    task.wait(1)
+	if TimeController:getMode() == "auto" then
+		Lighting.ClockTime = getClockTime()
+	else
+		-- Lock mode: clock frozen at locked hour
+		Lighting.ClockTime = TimeController:getLockedHour()
+	end
+	task.wait(1)
 end

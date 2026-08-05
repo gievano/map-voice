@@ -96,10 +96,19 @@ end
 local cycleDuration = Lighting:GetAttribute("DayNightCycleDuration")
 local startClockTime = Lighting:GetAttribute("DayNightStartClockTime")
 
-RunService.RenderStepped:Connect(function()
-    local elapsed = Workspace:GetServerTimeNow() - startServerTime
-    local clockTime = (startClockTime + elapsed * 24 / cycleDuration) % 24
+-- Check for time control mode (auto vs lock)
+local function getDisplayClockTime()
+    local mode = Lighting:GetAttribute("TimeControlMode") or "auto"
+    if mode == "lock" then
+        return Lighting:GetAttribute("TimeControlLockedHour") or 12
+    else
+        local elapsed = Workspace:GetServerTimeNow() - startServerTime
+        return (startClockTime + elapsed * 24 / cycleDuration) % 24
+    end
+end
 
+RunService.RenderStepped:Connect(function()
+    local clockTime = getDisplayClockTime()
     Lighting.ClockTime = clockTime
     updateAtmosphere(clockTime)
 end)
