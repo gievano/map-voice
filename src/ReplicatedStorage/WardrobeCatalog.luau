@@ -4,6 +4,32 @@ Catalog.Categories = {"Full Sets", "Clothing", "Hats", "Accessories"}
 
 Catalog.Items = {
 	{
+		Key = "brown_doll_skirt_bodysuit",
+		DisplayName = "Off Shoulder Doll Skirt Outfit",
+		MarketplaceName = "🍀Off Shoulder Top & Doll Skirt Outfit (Brown)",
+		AssetId = 18760658655,
+		Category = "Full Sets",
+		Subtype = "BODYSUIT",
+		AccessoryType = Enum.AccessoryType.DressSkirt,
+		Layered = true,
+		LayerPriority = 1,
+		SelectionSlot = "FullSet",
+		CoversSlots = {"UpperBody", "LowerBody", "LeftShoe", "RightShoe"},
+	},
+	{
+		Key = "christmas_red_bow_pajama_bodysuit",
+		DisplayName = "Christmas Red Bow Pajama Set",
+		MarketplaceName = "Christmas Red Bow Pajama Set",
+		AssetId = 120775984064701,
+		Category = "Full Sets",
+		Subtype = "BODYSUIT",
+		AccessoryType = Enum.AccessoryType.Sweater,
+		Layered = true,
+		LayerPriority = 1,
+		SelectionSlot = "FullSet",
+		CoversSlots = {"UpperBody", "LowerBody", "LeftShoe", "RightShoe"},
+	},
+	{
 		Key = "cozy_pink_sweater",
 		DisplayName = "Cozy Pink Winter Sweater",
 		MarketplaceName = "୨୧ cozy pink off-shoulder pom winter sweater",
@@ -83,23 +109,69 @@ for _, item in ipairs(Catalog.Items) do
 	Catalog.ByKey[item.Key] = item
 end
 
+local SELECTION_SLOT_BY_ACCESSORY_TYPE = {
+	TShirt = "UpperBody",
+	Shirt = "UpperBody",
+	Sweater = "UpperBody",
+	Jacket = "UpperBody",
+	Pants = "LowerBody",
+	Shorts = "LowerBody",
+	DressSkirt = "LowerBody",
+}
+
+function Catalog.GetSelectionSlotForAccessoryType(accessoryType)
+	return SELECTION_SLOT_BY_ACCESSORY_TYPE[accessoryType.Name] or accessoryType.Name
+end
+
+function Catalog.GetSelectionSlot(item)
+	return item.SelectionSlot
+		or Catalog.GetSelectionSlotForAccessoryType(item.AccessoryType)
+end
+
+function Catalog.GetCoverageSlots(item)
+	local coverage = {
+		[Catalog.GetSelectionSlot(item)] = true,
+	}
+	for _, slot in ipairs(item.CoversSlots or {}) do
+		coverage[slot] = true
+	end
+	return coverage
+end
+
+function Catalog.ItemsConflict(leftItem, rightItem)
+	local leftCoverage = Catalog.GetCoverageSlots(leftItem)
+	local rightCoverage = Catalog.GetCoverageSlots(rightItem)
+	for slot in pairs(leftCoverage) do
+		if rightCoverage[slot] then
+			return true
+		end
+	end
+	return false
+end
+
 function Catalog.ValidateSelection(selectedKeys)
 	if type(selectedKeys) ~= "table" then
 		return {}
 	end
 
-	local chosenByType = {}
+	local chosenBySlot = {}
 	for index = 1, math.min(#selectedKeys, #Catalog.Items) do
 		local key = selectedKeys[index]
 		local item = type(key) == "string" and Catalog.ByKey[key] or nil
 		if item then
-			chosenByType[item.AccessoryType.Name] = item.Key
+			for existingSlot, existingKey in pairs(chosenBySlot) do
+				local existingItem = Catalog.ByKey[existingKey]
+				if existingItem and Catalog.ItemsConflict(existingItem, item) then
+					chosenBySlot[existingSlot] = nil
+				end
+			end
+			chosenBySlot[Catalog.GetSelectionSlot(item)] = item.Key
 		end
 	end
 
 	local validated = {}
 	for _, item in ipairs(Catalog.Items) do
-		if chosenByType[item.AccessoryType.Name] == item.Key then
+		if chosenBySlot[Catalog.GetSelectionSlot(item)] == item.Key then
 			table.insert(validated, item.Key)
 		end
 	end
@@ -110,11 +182,26 @@ end
 function Catalog.BuildDescription(baseDescription, selectedKeys)
 	local description = baseDescription:Clone()
 	local validated = Catalog.ValidateSelection(selectedKeys)
-	local chosenByType = {}
+	local chosenBySlot = {}
 
 	for _, key in ipairs(validated) do
 		local item = Catalog.ByKey[key]
-		chosenByType[item.AccessoryType.Name] = item
+		chosenBySlot[Catalog.GetSelectionSlot(item)] = item
+	end
+
+	local occupiedSlots = {}
+	for _, item in pairs(chosenBySlot) do
+		for slot in pairs(Catalog.GetCoverageSlots(item)) do
+			occupiedSlots[slot] = true
+		end
+	end
+
+	if occupiedSlots.UpperBody then
+		description.Shirt = 0
+		description.GraphicTShirt = 0
+	end
+	if occupiedSlots.LowerBody then
+		description.Pants = 0
 	end
 
 	local accessories = description:GetAccessories(true)
@@ -123,7 +210,9 @@ function Catalog.BuildDescription(baseDescription, selectedKeys)
 
 	for _, accessory in ipairs(accessories) do
 		local accessoryType = accessory.AccessoryType
-		if accessoryType and not chosenByType[accessoryType.Name] then
+		local selectionSlot = accessoryType
+			and Catalog.GetSelectionSlotForAccessoryType(accessoryType)
+		if selectionSlot and not occupiedSlots[selectionSlot] then
 			if accessory.Order ~= nil then
 				nextOrder += 1
 				accessory.Order = nextOrder
@@ -134,7 +223,7 @@ function Catalog.BuildDescription(baseDescription, selectedKeys)
 
 	local layeredSelections = {}
 	local rigidSelections = {}
-	for _, item in pairs(chosenByType) do
+	for _, item in pairs(chosenBySlot) do
 		if item.Layered then
 			table.insert(layeredSelections, item)
 		else

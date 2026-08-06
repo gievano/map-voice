@@ -43,7 +43,7 @@ local COLORS = {
 	error = Color3.fromRGB(245, 145, 145),
 }
 
-local selectedByType = {}
+local selectedBySlot = {}
 local cardsByKey = {}
 local activeCategory = "Full Sets"
 local originalDescription
@@ -81,7 +81,8 @@ end
 local function getSelectedKeys()
 	local keys = {}
 	for _, item in ipairs(Catalog.Items) do
-		if selectedByType[item.AccessoryType.Name] == item.Key then
+		local selectionSlot = Catalog.GetSelectionSlot(item)
+		if selectedBySlot[selectionSlot] == item.Key then
 			table.insert(keys, item.Key)
 		end
 	end
@@ -286,7 +287,7 @@ end
 local function updateCardVisuals()
 	for key, card in pairs(cardsByKey) do
 		local item = Catalog.ByKey[key]
-		local selected = selectedByType[item.AccessoryType.Name] == key
+		local selected = selectedBySlot[Catalog.GetSelectionSlot(item)] == key
 		card.BackgroundColor3 = selected and COLORS.selectedDark or COLORS.normal
 		card.SelectionStroke.Color = selected and COLORS.selectedStroke or COLORS.stroke
 		card.SelectionStroke.Thickness = selected and 2.5 or 1
@@ -377,11 +378,17 @@ local function createCard(item, layoutOrder)
 		if requestBusy then
 			return
 		end
-		local typeName = item.AccessoryType.Name
-		if selectedByType[typeName] == item.Key then
-			selectedByType[typeName] = nil
+		local selectionSlot = Catalog.GetSelectionSlot(item)
+		if selectedBySlot[selectionSlot] == item.Key then
+			selectedBySlot[selectionSlot] = nil
 		else
-			selectedByType[typeName] = item.Key
+			for existingSlot, existingKey in pairs(selectedBySlot) do
+				local existingItem = Catalog.ByKey[existingKey]
+				if existingItem and Catalog.ItemsConflict(existingItem, item) then
+					selectedBySlot[existingSlot] = nil
+				end
+			end
+			selectedBySlot[selectionSlot] = item.Key
 		end
 		setStatus("")
 		updateCardVisuals()
@@ -400,14 +407,6 @@ local function buildCategory(category)
 	end
 	optionsScroll.CanvasPosition = Vector2.zero
 
-	if category == "Full Sets" then
-		optionsScroll.Visible = false
-		emptyState.Visible = true
-		emptyState.Title.Text = "No full sets available yet"
-		emptyState.Description.Text = "Curated winter looks will appear here."
-		return
-	end
-
 	local count = 0
 	for index, item in ipairs(Catalog.Items) do
 		if item.Category == category then
@@ -419,8 +418,13 @@ local function buildCategory(category)
 	optionsScroll.Visible = count > 0
 	emptyState.Visible = count == 0
 	if count == 0 then
-		emptyState.Title.Text = "No styles available yet"
-		emptyState.Description.Text = "Winter wardrobe options will appear here."
+		if category == "Full Sets" then
+			emptyState.Title.Text = "No full sets available yet"
+			emptyState.Description.Text = "Curated winter looks will appear here."
+		else
+			emptyState.Title.Text = "No styles available yet"
+			emptyState.Description.Text = "Winter wardrobe options will appear here."
+		end
 	end
 	updateCardVisuals()
 end
@@ -510,7 +514,7 @@ local function sendRequest(action)
 				appliedSelectionSignature = getSelectionSignature()
 			elseif action == "restore" then
 				appliedSelectionSignature = ""
-				selectedByType = {}
+				selectedBySlot = {}
 				updateCardVisuals()
 				refreshPreview()
 			end
