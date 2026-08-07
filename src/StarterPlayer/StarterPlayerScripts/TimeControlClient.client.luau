@@ -213,7 +213,8 @@ end)
 -- Update time display
 RunService.RenderStepped:Connect(function()
 	if currentMode == "auto" then
-		timeValue.Text = formatTime(Lighting.ClockTime)
+		local logicalClockTime = Lighting:GetAttribute("DayNightLogicalClockTime") or Lighting.ClockTime
+		timeValue.Text = formatTime(logicalClockTime)
 	end
 end)
 
