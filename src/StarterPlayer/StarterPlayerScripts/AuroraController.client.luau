@@ -1,21 +1,17 @@
 --[[
 	AuroraController - Aurora sky + fog + particles for night time
-	- Aurora active: 19:00-06:00
-	- Heavy fog: 06:00-12:00 (morning)
-	- Shooting stars + shimmer particles at night
+	- Aurora active: 20:15-05:30
+	- Owns only the aurora sky and particles
+	- DayNightClient exclusively controls fog and lighting
 ]]
 
 local Lighting = game:GetService("Lighting")
-local TweenService = game:GetService("TweenService")
 local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
 
 -- Config
-local AURORA_START = 19
-local AURORA_END = 6
-local FOG_MORNING = 400
-local FOG_DAY = 2000
-local FOG_EVENING = 800
+local AURORA_START = 20.25
+local AURORA_END = 5.5
 
 -- State
 local auroraActive = false
@@ -105,20 +101,6 @@ local function isNight(hour)
 	return hour >= AURORA_START or hour < AURORA_END
 end
 
-local function getFogEnd(hour)
-	if hour >= 6 and hour < 12 then
-		return FOG_MORNING -- Thick morning fog
-	elseif hour >= 12 and hour < 18 then
-		-- Gradual clear
-		local t = (hour - 12) / 6
-		return FOG_MORNING + (FOG_DAY - FOG_MORNING) * t
-	elseif hour >= 18 and hour < 19 then
-		return FOG_EVENING
-	else
-		return FOG_DAY
-	end
-end
-
 local function enableAurora()
 	if auroraActive then return end
 	print("[Aurora] Enabling aurora...")
@@ -165,7 +147,7 @@ end
 local lastNight = false
 
 RunService.Heartbeat:Connect(function()
-	local hour = Lighting.ClockTime
+	local hour = Lighting:GetAttribute("DayNightLogicalClockTime") or Lighting.ClockTime
 	local night = isNight(hour)
 	
 	-- Toggle aurora
@@ -178,22 +160,15 @@ RunService.Heartbeat:Connect(function()
 		lastNight = night
 	end
 	
-	-- Update fog smoothly
-	local targetFog = night and FOG_EVENING or getFogEnd(hour)
-	local currentFog = Lighting.FogEnd
-	local delta = targetFog - currentFog
-	if math.abs(delta) > 10 then
-		Lighting.FogEnd = currentFog + delta * 0.05
-	end
 end)
 
 -- Initialize
-lastNight = isNight(Lighting.ClockTime)
+lastNight = isNight(Lighting:GetAttribute("DayNightLogicalClockTime") or Lighting.ClockTime)
 if lastNight then
 	enableAurora()
 end
 
 print("[Aurora] Controller loaded!")
-print("  Aurora: 19:00-06:00")
-print("  Fog thick: 06:00-12:00")
+print("  Aurora: 20:15-05:30")
+print("  Fog and lighting owned by DayNightClient")
 print("  Particles: Shooting stars + shimmer")
