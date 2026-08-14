@@ -95,3 +95,24 @@
 - **Reasoning:** Empty chairs are almost fully massless and remain on the conveyor, but a seated character adds physical mass through the Seat and HingeConstraint. The three small cable-grip colliders could not support that added gravity and the occupied chair slipped off the rail.
 - **Verification:** The 71-line Script exists in ServerScriptService and its written source was read back successfully. Runtime occupied-chair Play testing is pending user approval.
 - **Tech debt:** If avatar packages produce unusual forces beyond body weight, add a small configurable support multiplier only after measuring a failing avatar.
+
+## 2026-08-11 — Deterministic kinematic chairlift
+
+- **Change:** Removed the failed `ChairliftRiderSupport` force workaround and added `ServerScriptService.ChairliftKinematic`. The new controller reconstructs one closed path from all 105 `Main Conveyor` parts, anchors only the BaseParts inside the 24 chair models, spaces the chairs evenly, and moves each complete model with `PivotTo` during `PreSimulation`. Native Seats and SeatWelds remain active for riders.
+- **Reasoning:** Conveyor and hinge physics could carry empty chairs but became unstable when an avatar added mass, producing repeated pileups, detached assemblies, and falls. One authoritative kinematic writer makes rider weight and decorative collisions irrelevant while retaining the existing rail geometry and seat behavior.
+- **Verification:** Startup reports a `1144.69`-stud closed loop, `47.70`-stud chair spacing, and all 105 rails plus 24 chairs initialized. A real occupied Play test passed one complete circuit: `168.0` seconds and `1147.78 / 1144.69` studs travelled, with the occupant retained and checks every `0.5` seconds confirming no stall, detach, fall, or position jump.
+- **Tech debt:** The controller intentionally asserts exactly 105 rails and 24 chairs. Update those two constants if the lift topology or fleet size changes; `ChairliftSpeed` is the only runtime tuning value.
+
+## 2026-08-11 — Animated inventory and ice skating
+
+- **Change:** Added StarterGui.InventoryGui with an animated inventory panel, an equipable Ice Skate item, visible skate blades, and a B keyboard toggle. Refactored StarterPlayer.StarterPlayerScripts.SprintScript to remove debug logging and add ice-skating movement.
+- **Reasoning:** UIScale and CanvasGroup provide the open/close animation without disturbing layout. Skate movement reuses the existing movement controller so normal walking, skating, and sprinting do not compete over Humanoid.WalkSpeed.
+- **Verification:** Studio UI preview confirmed the inventory layout. Play Solo passed with the character detecting an Ice test surface and switching to skate speed 26 without runtime errors from the new scripts.
+- **Tech debt:** Inventory ownership and equipped state are client-only and do not persist between sessions. Move them to an authoritative server inventory only when items become earnable or persistent.
+
+## 2026-08-11 — Native winter gear hotbar and momentum
+
+- **Change:** Removed the custom InventoryGui and its single-blade skate implementation. Added native StarterPack tools named Ice Skates and Skis, plus StarterPlayerScripts.WinterGearController. Ice Skates render paired boots and metal blades; Skis render paired boards, bindings, and raised tips. SprintScript now yields movement control while winter gear is gliding.
+- **Reasoning:** Native Tool instances provide Roblox's built-in bottom hotbar without maintaining another inventory UI. Glide velocity is stored independently from Humanoid movement so releasing input preserves momentum instead of behaving like a WalkSpeed or sprint bonus. Ice Skates activate on Ice and Glacier; Skis activate on Snow and receive downhill acceleration from the surface normal.
+- **Verification:** Play Solo passed both gear paths, including hotbar equip, six visual components per gear, surface gating, and physics momentum. Ice Skates retained 13.53 from 18.76 studs per second after 0.5 seconds without input; Skis retained 16.03 from 19.36. A Studio capture confirmed both tools appear in the native hotbar, and ski orientation was then normalized to the character heading so the boards remain parallel.
+- **Tech debt:** The gear models use safe primitive parts and have no custom hotbar icons. Replace them with reviewed mesh assets only when an art direction and trusted asset IDs are available; tune acceleration, drag, and maximum speed after hands-on hill testing.
