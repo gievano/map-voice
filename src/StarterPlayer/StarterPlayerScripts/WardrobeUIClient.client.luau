@@ -22,6 +22,9 @@ local previewWorld = viewport.PreviewWorld
 local previewStatus = viewport.PreviewStatus
 local selectionPanel = content.SelectionPanel
 local tabBar = selectionPanel.TabBar
+local genderDropdown = selectionPanel.GenderDropdown
+local genderToggle = genderDropdown.ToggleButton
+local genderMenu = genderDropdown.Menu
 local optionsScroll = selectionPanel.OptionsScroll
 local optionsGrid = optionsScroll.OptionsGrid
 local emptyState = selectionPanel.EmptyState
@@ -43,9 +46,17 @@ local COLORS = {
 	error = Color3.fromRGB(245, 145, 145),
 }
 
+local GENDER_COLORS = {
+	button = Color3.fromRGB(54, 50, 76),
+	hover = Color3.fromRGB(68, 63, 94),
+	selected = Color3.fromRGB(70, 64, 98),
+	stroke = Color3.fromRGB(139, 127, 190),
+}
+
 local selectedBySlot = {}
 local cardsByKey = {}
 local activeCategory = "Full Sets"
+local activeGender = "Female"
 local originalDescription
 local originalRigType = Enum.HumanoidRigType.R15
 local previewModel
@@ -398,6 +409,24 @@ local function createCard(item, layoutOrder)
 	cardsByKey[item.Key] = card
 end
 
+local GENDER_ICONS = {
+	Female = "🚺",
+	Male = "🚹",
+	Unisex = "🚻",
+}
+
+local function updateGenderFilterVisuals()
+	genderToggle.Text = (GENDER_ICONS[activeGender] or "?") .. "  v"
+	for _, child in ipairs(genderMenu:GetChildren()) do
+		if child:IsA("TextButton") then
+			local selected = child:GetAttribute("Gender") == activeGender
+			child.BackgroundColor3 = selected and GENDER_COLORS.selected or COLORS.normal
+			child.BackgroundTransparency = selected and 0 or 0.25
+			child.TextColor3 = selected and COLORS.text or COLORS.muted
+		end
+	end
+end
+
 local function buildCategory(category)
 	cardsByKey = {}
 	for _, child in ipairs(optionsScroll:GetChildren()) do
@@ -409,7 +438,7 @@ local function buildCategory(category)
 
 	local count = 0
 	for index, item in ipairs(Catalog.Items) do
-		if item.Category == category then
+		if item.Category == category and item.Gender == activeGender then
 			count += 1
 			createCard(item, index)
 		end
@@ -418,18 +447,30 @@ local function buildCategory(category)
 	optionsScroll.Visible = count > 0
 	emptyState.Visible = count == 0
 	if count == 0 then
+		local genderName = string.lower(activeGender)
 		if category == "Full Sets" then
-			emptyState.Title.Text = "No full sets available yet"
+			emptyState.Title.Text = "No " .. genderName .. " full sets yet"
 			emptyState.Description.Text = "Curated winter looks will appear here."
 		else
-			emptyState.Title.Text = "No styles available yet"
+			emptyState.Title.Text = "No " .. genderName .. " styles yet"
 			emptyState.Description.Text = "Winter wardrobe options will appear here."
 		end
 	end
 	updateCardVisuals()
 end
 
+local function setGender(gender)
+	if not table.find(Catalog.Genders, gender) then
+		return
+	end
+	activeGender = gender
+	genderMenu.Visible = false
+	updateGenderFilterVisuals()
+	buildCategory(activeCategory)
+end
+
 local function setCategory(category)
+	genderMenu.Visible = false
 	activeCategory = category
 	for _, child in ipairs(tabBar:GetChildren()) do
 		if child:IsA("TextButton") then
@@ -450,6 +491,7 @@ local function setOpen(nextOpen)
 		return
 	end
 	isOpen = nextOpen
+	genderMenu.Visible = false
 
 	if isOpen then
 		local poseGui = playerGui:FindFirstChild("PoseGui")
@@ -571,6 +613,31 @@ for _, child in ipairs(tabBar:GetChildren()) do
 	end
 end
 
+genderToggle.AutoButtonColor = false
+genderToggle.BackgroundColor3 = GENDER_COLORS.button
+local genderToggleStroke = genderToggle:FindFirstChildOfClass("UIStroke")
+if genderToggleStroke then
+	genderToggleStroke.Color = GENDER_COLORS.stroke
+end
+
+genderToggle.MouseEnter:Connect(function()
+	genderToggle.BackgroundColor3 = GENDER_COLORS.hover
+end)
+genderToggle.MouseLeave:Connect(function()
+	genderToggle.BackgroundColor3 = GENDER_COLORS.button
+end)
+genderToggle.MouseButton1Click:Connect(function()
+	genderMenu.Visible = not genderMenu.Visible
+end)
+
+for _, child in ipairs(genderMenu:GetChildren()) do
+	if child:IsA("TextButton") then
+		child.MouseButton1Click:Connect(function()
+			setGender(child:GetAttribute("Gender"))
+		end)
+	end
+end
+
 wearButton.MouseButton1Click:Connect(function()
 	if wearButton.Interactable then
 		sendRequest("apply")
@@ -605,6 +672,16 @@ UserInputService.InputChanged:Connect(function(input)
 	end
 end)
 UserInputService.InputBegan:Connect(function(input, processed)
+	if isOpen
+		and genderMenu.Visible
+		and (input.UserInputType == Enum.UserInputType.MouseButton1
+			or input.UserInputType == Enum.UserInputType.Touch)
+		and not pointInside(genderToggle, input.Position)
+		and not pointInside(genderMenu, input.Position)
+	then
+		genderMenu.Visible = false
+	end
+
 	if not processed and isOpen and input.KeyCode == Enum.KeyCode.Escape then
 		setOpen(false)
 	end
@@ -618,6 +695,7 @@ task.defer(function()
 	end
 end)
 
+updateGenderFilterVisuals()
 setCategory(activeCategory)
 setStatus("")
 updateActions()
