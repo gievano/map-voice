@@ -7,7 +7,7 @@
 
 <h1 align="center">🗺️ map-voice</h1>
 <p align="center">
-  <b>A Roblox social hangout with voice chat, wardrobe, emotes, poses, and a dynamic day–night cycle.</b>
+  <b>Social hangout & voice chat map untuk Roblox. Ada sistem wardrobe, emotes, poses, dan siklus hari/malam.</b>
 </p>
 
 ---
